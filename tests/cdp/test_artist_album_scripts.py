@@ -31,6 +31,10 @@ class _RecordingSession:
 
 
 def test_helpers_and_read_bar_extract_artist_refs_after_ym_in_app_go():
+    assert HELPERS.index("function ymDesktopPath") < HELPERS.index("async function ymInAppGo")
+    assert "path = ymDesktopPath(path)" in HELPERS
+    assert '"/artist?artistId="' in HELPERS
+    assert '"/album?albumId="' in HELPERS
     assert HELPERS.index("async function ymInAppGo") < HELPERS.index("function ymArtistIdFromHref")
     assert HELPERS.index("function ymArtistIdFromHref") < HELPERS.index("function ymReadArtistRefs")
     assert 'searchParams.get("artistId")' in HELPERS
@@ -105,6 +109,7 @@ def test_artist_and_album_play_scripts_avoid_hardcoded_protocol_and_trailers():
     artist_js = artist_play_script(36800)
     assert "music-application://" not in artist_js
     assert '"/artist?artistId="' in artist_js
+    assert '"/artist/"' not in artist_js
     assert "String(36800)" in artist_js
     assert "function queueOpen()" in artist_js
     assert "ARTIST_PAGE" in artist_js
@@ -115,6 +120,7 @@ def test_artist_and_album_play_scripts_avoid_hardcoded_protocol_and_trailers():
     album_js = album_play_script(9001)
     assert "music-application://" not in album_js
     assert '"/album?albumId="' in album_js
+    assert '"/album/"' not in album_js
     assert "String(9001)" in album_js
     assert "function queueOpen()" in album_js
     assert "ALBUM_PAGE" in album_js
