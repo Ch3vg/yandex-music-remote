@@ -188,7 +188,33 @@ function ymTransportPlaying() {
 function ymPressEscape() {
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 }
+function ymDesktopPath(path) {
+  let dest = null;
+  try { dest = new URL(path, location.href); } catch (error) { return path; }
+  const parts = dest.pathname.split("/").filter(Boolean);
+  if (parts.length === 2 && parts[0] === "artist" && /^\d+$/.test(parts[1])) {
+    return "/artist?artistId=" + encodeURIComponent(parts[1]);
+  }
+  if (parts.length === 3 && parts[0] === "artist" && /^\d+$/.test(parts[1]) && parts[2] === "tracks") {
+    return "/artist/tracks?artistId=" + encodeURIComponent(parts[1]);
+  }
+  if (parts.length === 3 && parts[0] === "artist" && /^\d+$/.test(parts[1]) && parts[2] === "familiar") {
+    const tab = dest.searchParams.get("tab");
+    return "/artist/familiar?artistId=" + encodeURIComponent(parts[1]) + (tab ? "&tab=" + encodeURIComponent(tab) : "");
+  }
+  if (parts.length === 2 && parts[0] === "album" && /^\d+$/.test(parts[1])) {
+    return "/album?albumId=" + encodeURIComponent(parts[1]);
+  }
+  if (parts.length === 4 && parts[0] === "album" && /^\d+$/.test(parts[1]) && parts[2] === "track" && /^\d+$/.test(parts[3])) {
+    return "/album/track?albumId=" + encodeURIComponent(parts[1]) + "&trackId=" + encodeURIComponent(parts[3]);
+  }
+  if (parts.length === 2 && parts[0] === "track" && /^\d+$/.test(parts[1])) {
+    return "/album/track?trackId=" + encodeURIComponent(parts[1]);
+  }
+  return dest.pathname + dest.search + dest.hash;
+}
 async function ymInAppGo(path) {
+  path = ymDesktopPath(path);
   let dest = null;
   try { dest = new URL(path, location.href); } catch (error) { return false; }
   const target = dest.pathname + dest.search + dest.hash;
@@ -1395,9 +1421,6 @@ const artistId = String(__ARTIST_ID__);
 function primaryPath() {
   return "/artist?artistId=" + encodeURIComponent(artistId);
 }
-function altPath() {
-  return "/artist/" + encodeURIComponent(artistId);
-}
 function onArtist() {
   try {
     const url = new URL(location.href);
@@ -1488,10 +1511,7 @@ function findHeaderPlay() {
 }
 for (let step = 0; step < 50; step++) {
   await ymSleep(200);
-  if (step === 8 && !onArtist()) {
-    const nextPath = location.protocol === "music-application:" ? primaryPath() : altPath();
-    await ymInAppGo(nextPath);
-  }
+  if (step === 8 && !onArtist()) await ymInAppGo(primaryPath());
   if (step === 18 && !onArtist()) await ymInAppGo(primaryPath());
   if (!onArtist()) continue;
   if (headerAlreadyPlaying()) return "playing";
@@ -1515,9 +1535,6 @@ def album_play_script(album_id: int) -> str:
 const albumId = String(__ALBUM_ID__);
 function primaryPath() {
   return "/album?albumId=" + encodeURIComponent(albumId);
-}
-function altPath() {
-  return "/album/" + encodeURIComponent(albumId);
 }
 function onAlbum() {
   try {
@@ -1607,10 +1624,7 @@ function findHeaderPlay() {
 }
 for (let step = 0; step < 50; step++) {
   await ymSleep(200);
-  if (step === 8 && !onAlbum()) {
-    const nextPath = location.protocol === "music-application:" ? primaryPath() : altPath();
-    await ymInAppGo(nextPath);
-  }
+  if (step === 8 && !onAlbum()) await ymInAppGo(primaryPath());
   if (step === 18 && !onAlbum()) await ymInAppGo(primaryPath());
   if (!onAlbum()) continue;
   if (headerAlreadyPlaying()) return "playing";
@@ -2449,7 +2463,7 @@ function onArtist() {
 if (!onArtist()) await ymInAppGo("/artist?artistId=" + encodeURIComponent(artistId));
 for (let step = 0; step < 40; step++) {
   await ymSleep(250);
-  if (step === 8 && !onArtist()) await ymInAppGo("/artist/" + encodeURIComponent(artistId));
+  if (step === 8 && !onArtist()) await ymInAppGo("/artist?artistId=" + encodeURIComponent(artistId));
   if (!onArtist()) continue;
   if (await pressHeaderWave("ARTIST_HEADER_CONTEXT_MENU_BUTTON")) return "started";
 }
@@ -2476,7 +2490,7 @@ function onAlbum() {
 if (!onAlbum()) await ymInAppGo("/album?albumId=" + encodeURIComponent(albumId));
 for (let step = 0; step < 40; step++) {
   await ymSleep(250);
-  if (step === 8 && !onAlbum()) await ymInAppGo("/album/" + encodeURIComponent(albumId));
+  if (step === 8 && !onAlbum()) await ymInAppGo("/album?albumId=" + encodeURIComponent(albumId));
   if (!onAlbum()) continue;
   if (await pressHeaderWave("ALBUM_HEADER_CONTEXT_MENU_BUTTON")) return "started";
 }
