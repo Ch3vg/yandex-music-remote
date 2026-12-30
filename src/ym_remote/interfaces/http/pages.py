@@ -16,6 +16,46 @@ MANIFEST = {
     ],
 }
 
+def install_html(*, apk_available: bool) -> str:
+    download = (
+        '<p><a class="btn" href="/app/ym-remote.apk">Скачать для Android</a></p>'
+        if apk_available
+        else "<p>APK ещё не собран. Соберите Flutter-приложение и положите файл в <code>app/ym-remote.apk</code>.</p>"
+    )
+    return f"""<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Установка YM Remote</title>
+  <style>
+    body {{ margin:0; background:#000; color:#fff; font-family:system-ui,sans-serif; }}
+    main {{ max-width:420px; margin:0 auto; padding:32px 20px; }}
+    a {{ color:#ffcc00; }}
+    .btn {{ display:inline-block; background:#ffcc00; color:#000; text-decoration:none; padding:12px 18px; border-radius:10px; font-weight:700; }}
+    p {{ line-height:1.45; color:#ddd; }}
+  </style>
+  <script>
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) {{
+      location.replace('/');
+    }}
+  </script>
+</head>
+<body>
+  <main>
+    <h1>YM Remote</h1>
+    <p>Android: скачайте приложение и разрешите установку из неизвестных источников. После запуска пульт найдётся в локальной сети сам.</p>
+    {download}
+    <p>Если приложение уже стоит, откройте его — адрес компьютера вводить не нужно.</p>
+    <p><a href="/">Открыть веб-пульт</a></p>
+  </main>
+</body>
+</html>
+"""
+
+
 OPEN_HTML = """<!DOCTYPE html>
 <html lang="ru">
 <head>

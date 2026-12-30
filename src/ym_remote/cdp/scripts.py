@@ -301,6 +301,172 @@ function ymReadArtistRefs(scope) {
   }
   return refs;
 }
+function ymActivePlayerRoot() {
+  const ids = ["FULLSCREEN_PLAYER_MODAL", "PLAYERBAR_DESKTOP", "VIBE_PLAYERBAR"];
+  for (const id of ids) {
+    const el = ymById(id);
+    if (el && ymVisible(el)) return el;
+  }
+  return document.body;
+}
+function ymPanelShown(el) {
+  if (!ymVisible(el)) return false;
+  const rect = el.getBoundingClientRect();
+  if (rect.right < 2 || rect.bottom < 2 || rect.left > window.innerWidth - 2 || rect.top > window.innerHeight - 2) return false;
+  const x = Math.min(window.innerWidth - 2, Math.max(2, rect.left + rect.width / 2));
+  const y = Math.min(window.innerHeight - 2, Math.max(2, rect.top + rect.height / 2));
+  const top = document.elementFromPoint(x, y);
+  return !!(top && (top === el || el.contains(top)));
+}
+function ymQueueButton() {
+  const modal = ymById("FULLSCREEN_PLAYER_MODAL");
+  if (modal && ymVisible(modal)) {
+    const full = ymById("FULLSCREEN_PLAYER_QUEUE_BUTTON", modal) || ymById("FULLSCREEN_PLAYER_QUEUE_BUTTON");
+    if (full && ymVisible(full)) return full;
+  }
+  return ymQueueToggle();
+}
+function ymQueueOpen() {
+  if (ymPanelShown(ymById("PLAY_QUEUE"))) return true;
+  const button = ymQueueButton();
+  return !!(button && button.getAttribute("aria-pressed") === "true");
+}
+function ymQueueToggle() {
+  const panel = ymById("PLAY_QUEUE");
+  const modal = ymById("FULLSCREEN_PLAYER_MODAL");
+  const picks = [];
+  if (modal && ymVisible(modal)) {
+    const full = ymById("FULLSCREEN_PLAYER_QUEUE_BUTTON", modal) || ymById("FULLSCREEN_PLAYER_QUEUE_BUTTON");
+    if (full) picks.push(full);
+  }
+  if (panel && modal && modal.contains(panel)) {
+    const full = ymById("FULLSCREEN_PLAYER_QUEUE_BUTTON");
+    if (full) picks.push(full);
+  }
+  for (const el of document.querySelectorAll("button, [role='button']")) {
+    const id = el.getAttribute("data-test-id") || "";
+    if (id.indexOf("PLAY_QUEUE") === -1 || id === "PLAY_QUEUE") continue;
+    picks.push(el);
+  }
+  const bar = ymById("PLAYERBAR_DESKTOP_PLAY_QUEUE_BUTTON");
+  if (bar) picks.push(bar);
+  for (const el of picks) {
+    if (!ymVisible(el)) continue;
+    const rect = el.getBoundingClientRect();
+    const top = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const covered = panel && top && (top === panel || panel.contains(top)) && !panel.contains(el);
+    if (!covered) return el;
+  }
+  return picks.find((el) => ymVisible(el)) || picks[0] || null;
+}
+async function ymEnsureQueue(waitMs) {
+  if (!ymQueueOpen()) {
+    const toggle = ymQueueToggle();
+    if (!toggle) return false;
+    ymClick(toggle);
+    const wait = waitMs == null ? 350 : waitMs;
+    await ymSleep(wait);
+    for (let tick = 0; tick < 8 && !ymQueueOpen(); tick++) await ymSleep(80);
+  }
+  return ymQueueOpen();
+}
+async function ymCloseQueue() {
+  for (let attempt = 0; attempt < 4 && ymQueueOpen(); attempt++) {
+    const toggle = ymQueueToggle();
+    if (!toggle) break;
+    ymClick(toggle);
+    for (let tick = 0; tick < 10 && ymQueueOpen(); tick++) await ymSleep(80);
+  }
+  return !ymQueueOpen();
+}
+function ymLyricsOpen() {
+  if (ymQueueOpen()) return false;
+  if (ymPanelShown(ymById("SYNC_LYRICS_CONTENT"))) return true;
+  const button = ymLyricsButton();
+  const pressed = button ? button.getAttribute("aria-pressed") : null;
+  if (pressed === "true") return true;
+  if (pressed === "false") return false;
+  if (!button) return false;
+  const label = ((button.getAttribute("aria-label") || "") + " " + (button.getAttribute("title") || "")).toLowerCase();
+  return label.indexOf("скрыть текст") !== -1 || label.indexOf("выключить текстомузык") !== -1;
+}
+function ymLyricsButton() {
+  const root = ymActivePlayerRoot();
+  const scopes = root && root.querySelectorAll ? [root, document] : [document];
+  const labels = ["показать текст песни", "текст песни", "текстомузык", "текст", "lyrics"];
+  for (const scope of scopes) {
+    const nodes = scope.querySelectorAll("button, [role='button']");
+    for (const button of nodes) {
+      const id = button.getAttribute("data-test-id") || "";
+      if (id.indexOf("LYRIC") === -1 || !ymVisible(button) || ymInTrackRow(button)) continue;
+      if (root && root !== document.body && scope === document && !root.contains(button) && ymVisible(root)) continue;
+      return button;
+    }
+  }
+  for (const scope of scopes) {
+    const nodes = scope.querySelectorAll("button, [role='button']");
+    for (const button of nodes) {
+      if (!ymVisible(button) || ymInTrackRow(button)) continue;
+      if (root && root !== document.body && scope === document && !root.contains(button) && ymVisible(root)) continue;
+      const label = ((button.getAttribute("aria-label") || "") + " " + (button.getAttribute("title") || "") + " " + ymText(button)).toLowerCase();
+      if (!labels.some((item) => label.indexOf(item) !== -1)) continue;
+      if (label.indexOf("контекстное меню") !== -1) continue;
+      return button;
+    }
+  }
+  return null;
+}
+function ymLyricsButtonUsable(button) {
+  if (!button || !ymVisible(button)) return false;
+  if (button.disabled || button.getAttribute("aria-disabled") === "true") return false;
+  return true;
+}
+function ymForeignSidePanelOpen() {
+  if (ymQueueOpen() || ymLyricsOpen()) return false;
+  const skip = {
+    PLAY_QUEUE: true,
+    SYNC_LYRICS_CONTENT: true,
+    SYNC_LYRICS_LINE: true,
+    WORDS_CARD: true,
+    WORDS_CARD_TEXT: true,
+    FULLSCREEN_PLAYER_MODAL: true,
+    FULLSCREEN_PLAYER_FULLSCREEN_CONTENT: true,
+    FULLSCREEN_PLAYER_POSTER_CONTENT: true,
+    PLAYERBAR_DESKTOP: true,
+    VIBE_PLAYERBAR: true,
+    NAVBAR: true
+  };
+  const nodes = document.querySelectorAll("[data-test-id]");
+  for (const el of nodes) {
+    if (!ymVisible(el)) continue;
+    const id = el.getAttribute("data-test-id") || "";
+    if (!id || skip[id] || id.indexOf("PLAY_QUEUE") === 0 || id.indexOf("SYNC_LYRICS") === 0 || id.indexOf("WORDS_CARD") === 0) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width >= 240 && rect.height >= 240 && rect.left > window.innerWidth * 0.4) return true;
+  }
+  return false;
+}
+async function ymRestoreAfterQueue(keepForeign) {
+  await ymCloseQueue();
+  for (let attempt = 0; attempt < 8 && ymQueueOpen(); attempt++) await ymSleep(80);
+  if (keepForeign) return;
+  if (ymLyricsOpen()) {
+    for (let attempt = 0; attempt < 10 && !ymPanelShown(ymById("SYNC_LYRICS_CONTENT")); attempt++) {
+      if (ymQueueOpen()) break;
+      await ymSleep(80);
+    }
+    if (ymLyricsOpen() && !ymQueueOpen()) return;
+  }
+  const lyricsButton = ymLyricsButton();
+  if (!ymLyricsButtonUsable(lyricsButton)) return;
+  ymClick(lyricsButton);
+  for (let attempt = 0; attempt < 12 && !ymLyricsOpen(); attempt++) {
+    await ymSleep(80);
+  }
+  for (let attempt = 0; attempt < 10 && !ymPanelShown(ymById("SYNC_LYRICS_CONTENT")) && ymLyricsOpen(); attempt++) {
+    await ymSleep(80);
+  }
+}
 """
 
 
@@ -1342,24 +1508,21 @@ return { ok: true, tracks, artist_cards: artistCards, waves, lumen };
     )
 
 
+def queue_restore_script() -> str:
+    return script(
+        r"""
+try {
+  await ymRestoreAfterQueue(false);
+} catch (error) {}
+return true;
+"""
+    )
+
+
 def queue_script(mode: str = "read") -> str:
     return fill(
         r"""
 const mode = __MODE__;
-async function ensureQueue(waitMs) {
-  const panel = ymById("PLAY_QUEUE");
-  const rect = panel ? panel.getBoundingClientRect() : null;
-  if (!panel || !rect || rect.width < 2 || rect.height < 2) {
-    const button = ymById("PLAYERBAR_DESKTOP_PLAY_QUEUE_BUTTON");
-    if (!button) return false;
-    ymClick(button);
-    await ymSleep(waitMs);
-  }
-  const opened = ymById("PLAY_QUEUE");
-  if (!opened) return false;
-  const box = opened.getBoundingClientRect();
-  return box.width >= 2 && box.height >= 2;
-}
 function parseRow(row) {
   const anchor = row.querySelector('a[href*="trackId="]');
   let parsedTrack = null;
@@ -1407,8 +1570,16 @@ function readQueue() {
   };
 }
 const empty = { ok: true, before: [], current: null, after: [], after_title: "Далее в очереди", now_meta: { subtitle: "", source: "" } };
-if (mode !== "read" || !(await ensureQueue(350))) return empty;
-return readQueue();
+const keepForeign = ymForeignSidePanelOpen();
+let view = empty;
+try {
+  if (mode === "read" && (await ymEnsureQueue(350))) view = readQueue();
+} finally {
+  try {
+    await ymRestoreAfterQueue(keepForeign);
+  } catch (error) {}
+}
+return view;
 """,
         MODE=mode,
     )

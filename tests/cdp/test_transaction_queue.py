@@ -194,7 +194,22 @@ def test_playlist_and_queue_scripts_reopen_by_id():
     assert "music-application://" not in menu
     queue = queue_script("read")
     assert "PLAY_QUEUE" in queue
+    assert "PLAY_QUEUE_BEFORE_PLAYING_BLOCK" in queue
+    assert "PLAY_QUEUE_NOW_PLAYING_BLOCK" in queue
+    assert "PLAY_QUEUE_AFTER_PLAYING_BLOCK" in queue
     assert "PLAYERBAR_DESKTOP_PLAY_QUEUE_BUTTON" in queue
+    assert "FULLSCREEN_PLAYER_QUEUE_BUTTON" in queue
+    assert "ymEnsureQueue" in queue
+    assert "ymRestoreAfterQueue" in queue
+    assert "ymCloseQueue" in queue
+    assert "ymPanelShown" in queue
+    assert "aria-pressed" in queue
+    body = queue.split("function readQueue()", 1)[1]
+    assert "await ymEnsureQueue(350)" in body
+    assert body.index("view = readQueue()") < body.index("await ymRestoreAfterQueue(keepForeign)")
+    assert "SYNC_LYRICS_CONTENT" in queue
+    assert "LYRIC" in queue
+    assert "WORDS_CARD" not in body
     assert "PLAY_BUTTON" not in queue
     skip = skip_queue_script(3)
     assert "NEXT_TRACK_BUTTON" in skip

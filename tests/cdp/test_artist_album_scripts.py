@@ -53,6 +53,12 @@ def test_helpers_and_read_bar_extract_artist_refs_after_ym_in_app_go():
     assert "ymReadArtistRefs(row)" in queue
     assert "artist_refs: artistRefs" in queue
     assert "music-application://" not in queue
+    assert "ymRestoreAfterQueue" in queue
+    assert "SYNC_LYRICS_CONTENT" in queue
+    assert "WORDS_CARD" in queue
+    lyrics_open = queue.split("function ymLyricsOpen()", 1)[1].split("function ymLyricsButton()", 1)[0]
+    assert "SYNC_LYRICS_CONTENT" in lyrics_open
+    assert "WORDS_CARD" not in lyrics_open
 
     search = search_script("Radiohead")
     assert "ymReadArtistRefs(card)" in search

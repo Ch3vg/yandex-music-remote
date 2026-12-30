@@ -8,8 +8,8 @@ from ym_remote.interfaces.settings import Settings
 from ym_remote.services.texts import API_NOT_READY
 
 
-def _app():
-    root = Path(__file__).resolve().parents[2]
+def _app(root: Path | None = None):
+    root = root or Path(__file__).resolve().parents[2]
     settings = Settings(
         token="test-token",
         local_ip=None,
@@ -77,10 +77,33 @@ def test_qr_replaces_a_foreign_ip(monkeypatch):
         response = client.get("/qr", params={"ip": "8.8.8.8"})
         assert response.status_code == 200
         assert response.headers["content-type"].startswith("image/png")
-        assert seen["url"] == "http://192.168.1.10:8001/"
+        assert seen["url"] == "http://192.168.1.10:8001/install"
         allowed = client.get("/qr", params={"ip": "10.0.0.5"})
         assert allowed.status_code == 200
-        assert seen["url"] == "http://10.0.0.5:8001/"
+        assert seen["url"] == "http://10.0.0.5:8001/install"
+
+
+def test_install_page_serves_android_and_redirects_iphone(tmp_path):
+    with TestClient(_app(tmp_path)) as client:
+        android = client.get("/install", headers={"user-agent": "Mozilla/5.0 (Linux; Android 14)"})
+        assert android.status_code == 200
+        assert "APK ещё не собран" in android.text
+        iphone = client.get("/install", headers={"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"})
+        assert iphone.status_code == 200
+        assert "Открыть пульт" in iphone.text
+        missing = client.get("/app/ym-remote.apk")
+        assert missing.status_code == 404
+
+    apk_dir = tmp_path / "app"
+    apk_dir.mkdir()
+    (apk_dir / "ym-remote.apk").write_bytes(b"apk")
+    with TestClient(_app(tmp_path)) as client:
+        android = client.get("/install", headers={"user-agent": "Mozilla/5.0 (Linux; Android 14)"})
+        assert android.status_code == 200
+        assert "Скачать для Android" in android.text
+        present = client.get("/app/ym-remote.apk")
+        assert present.status_code == 200
+        assert present.content == b"apk"
 
 
 def test_icon_has_the_specified_play_mark():

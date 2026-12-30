@@ -9,6 +9,7 @@ from ym_remote.interfaces.settings import Settings
 from ym_remote.interfaces.ws.handler import CommandHandler
 from ym_remote.interfaces.ws.hub import Hub
 from ym_remote.net.addresses import choose_network, discover_ips
+from ym_remote.net.discovery import DiscoveryServer
 from ym_remote.services.build import build_services
 from ym_remote.services.gate import HeavyGate
 from ym_remote.yandex.client import YandexLibrary
@@ -33,17 +34,28 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        discovery: DiscoveryServer | None = None
         if app.state.background:
             await app.state.session.start()
             await app.state.catalog.start()
             app.state.services.monitor.start()
+            discovery = DiscoveryServer(app.state.network.info)
+            try:
+                await discovery.start()
+            except OSError as error:
+                print(f"UDP discovery недоступен: {error}")
+                discovery = None
             others = [ip for ip in app.state.network.all if ip != app.state.network.chosen]
             print(f"YM Remote: {app.state.network.url}")
             print(f"Прочие адреса: {', '.join(others) if others else '—'}")
             print(f"CDP: {app.state.settings.cdp_port}")
+            if discovery is not None:
+                print(f"UDP discovery: {discovery.port}")
         try:
             yield
         finally:
+            if discovery is not None:
+                discovery.stop()
             if app.state.background:
                 await app.state.services.monitor.stop()
                 await app.state.catalog.close()
