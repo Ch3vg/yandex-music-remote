@@ -359,9 +359,24 @@ function ymQueueToggle() {
   }
   return picks.find((el) => ymVisible(el)) || picks[0] || null;
 }
+async function ymRevealQueueToggle() {
+  const toggle = ymQueueToggle();
+  if (toggle) return toggle;
+  const menu = ymById("VIBE_CONTEXT_MENU_BUTTON");
+  if (!menu || !ymVisible(menu)) return null;
+  ymClick(menu);
+  for (let tick = 0; tick < 10; tick++) {
+    const item = ymById("VIBE_CONTEXT_MENU_PLAY_QUEUE_ITEM");
+    if (item && ymVisible(item)) return item;
+    const again = ymQueueToggle();
+    if (again) return again;
+    await ymSleep(80);
+  }
+  return ymQueueToggle();
+}
 async function ymEnsureQueue(waitMs) {
   if (!ymQueueOpen()) {
-    const toggle = ymQueueToggle();
+    const toggle = await ymRevealQueueToggle();
     if (!toggle) return false;
     ymClick(toggle);
     const wait = waitMs == null ? 350 : waitMs;
@@ -372,7 +387,7 @@ async function ymEnsureQueue(waitMs) {
 }
 async function ymCloseQueue() {
   for (let attempt = 0; attempt < 4 && ymQueueOpen(); attempt++) {
-    const toggle = ymQueueToggle();
+    const toggle = await ymRevealQueueToggle();
     if (!toggle) break;
     ymClick(toggle);
     for (let tick = 0; tick < 10 && ymQueueOpen(); tick++) await ymSleep(80);
@@ -381,11 +396,11 @@ async function ymCloseQueue() {
 }
 function ymLyricsOpen() {
   if (ymQueueOpen()) return false;
-  if (ymPanelShown(ymById("SYNC_LYRICS_CONTENT"))) return true;
   const button = ymLyricsButton();
   const pressed = button ? button.getAttribute("aria-pressed") : null;
-  if (pressed === "true") return true;
   if (pressed === "false") return false;
+  if (ymPanelShown(ymById("SYNC_LYRICS_CONTENT"))) return true;
+  if (pressed === "true") return true;
   if (!button) return false;
   const label = ((button.getAttribute("aria-label") || "") + " " + (button.getAttribute("title") || "")).toLowerCase();
   return label.indexOf("скрыть текст") !== -1 || label.indexOf("выключить текстомузык") !== -1;
@@ -440,7 +455,8 @@ function ymForeignSidePanelOpen() {
   for (const el of nodes) {
     if (!ymVisible(el)) continue;
     const id = el.getAttribute("data-test-id") || "";
-    if (!id || skip[id] || id.indexOf("PLAY_QUEUE") === 0 || id.indexOf("SYNC_LYRICS") === 0 || id.indexOf("WORDS_CARD") === 0) continue;
+    if (!id || skip[id] || id.indexOf("PLAY_QUEUE") === 0 || id.indexOf("SYNC_LYRICS") === 0 || id.indexOf("WORDS_CARD") === 0 || id.indexOf("VIBE_") === 0) continue;
+    if (!ymPanelShown(el)) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width >= 240 && rect.height >= 240 && rect.left > window.innerWidth * 0.4) return true;
   }
@@ -450,6 +466,12 @@ async function ymRestoreAfterQueue(keepForeign) {
   await ymCloseQueue();
   for (let attempt = 0; attempt < 8 && ymQueueOpen(); attempt++) await ymSleep(80);
   if (keepForeign) return;
+  let lyricsButton = ymLyricsButton();
+  if (lyricsButton && lyricsButton.getAttribute("aria-pressed") === "false") {
+    for (let attempt = 0; attempt < 10 && ymPanelShown(ymById("SYNC_LYRICS_CONTENT")); attempt++) {
+      await ymSleep(80);
+    }
+  }
   if (ymLyricsOpen()) {
     for (let attempt = 0; attempt < 10 && !ymPanelShown(ymById("SYNC_LYRICS_CONTENT")); attempt++) {
       if (ymQueueOpen()) break;
@@ -457,7 +479,7 @@ async function ymRestoreAfterQueue(keepForeign) {
     }
     if (ymLyricsOpen() && !ymQueueOpen()) return;
   }
-  const lyricsButton = ymLyricsButton();
+  lyricsButton = ymLyricsButton();
   if (!ymLyricsButtonUsable(lyricsButton)) return;
   ymClick(lyricsButton);
   for (let attempt = 0; attempt < 12 && !ymLyricsOpen(); attempt++) {
@@ -1570,6 +1592,7 @@ function readQueue() {
   };
 }
 const empty = { ok: true, before: [], current: null, after: [], after_title: "Далее в очереди", now_meta: { subtitle: "", source: "" } };
+const startedFullscreen = !!(ymById("FULLSCREEN_PLAYER_MODAL") && ymVisible(ymById("FULLSCREEN_PLAYER_MODAL")));
 const keepForeign = ymForeignSidePanelOpen();
 let view = empty;
 try {
@@ -1578,6 +1601,14 @@ try {
   try {
     await ymRestoreAfterQueue(keepForeign);
   } catch (error) {}
+  if (!startedFullscreen && !ymQueueOpen() && !ymLyricsOpen()) {
+    const modal = ymById("FULLSCREEN_PLAYER_MODAL");
+    const close = ymById("FULLSCREEN_PLAYER_CLOSE_BUTTON");
+    if (modal && ymVisible(modal) && close && ymVisible(close)) {
+      ymClick(close);
+      await ymSleep(200);
+    }
+  }
 }
 return view;
 """,
