@@ -58,6 +58,8 @@ def test_helpers_and_read_bar_extract_artist_refs_after_ym_in_app_go():
     assert "WORDS_CARD" in queue
     lyrics_open = queue.split("function ymLyricsOpen()", 1)[1].split("function ymLyricsButton()", 1)[0]
     assert "SYNC_LYRICS_CONTENT" in lyrics_open
+    assert 'pressed === "false"' in lyrics_open
+    assert lyrics_open.index('pressed === "false"') < lyrics_open.index("SYNC_LYRICS_CONTENT")
     assert "WORDS_CARD" not in lyrics_open
 
     search = search_script("Radiohead")

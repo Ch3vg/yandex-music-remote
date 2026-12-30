@@ -199,6 +199,9 @@ def test_playlist_and_queue_scripts_reopen_by_id():
     assert "PLAY_QUEUE_AFTER_PLAYING_BLOCK" in queue
     assert "PLAYERBAR_DESKTOP_PLAY_QUEUE_BUTTON" in queue
     assert "FULLSCREEN_PLAYER_QUEUE_BUTTON" in queue
+    assert "VIBE_CONTEXT_MENU_BUTTON" in queue
+    assert "VIBE_CONTEXT_MENU_PLAY_QUEUE_ITEM" in queue
+    assert "ymRevealQueueToggle" in queue
     assert "ymEnsureQueue" in queue
     assert "ymRestoreAfterQueue" in queue
     assert "ymCloseQueue" in queue
@@ -208,6 +211,11 @@ def test_playlist_and_queue_scripts_reopen_by_id():
     assert "await ymEnsureQueue(350)" in body
     assert body.index("view = readQueue()") < body.index("await ymRestoreAfterQueue(keepForeign)")
     assert "SYNC_LYRICS_CONTENT" in queue
+    restore = queue.split("async function ymRestoreAfterQueue(keepForeign)", 1)[1].split("def ", 1)[0]
+    assert 'aria-pressed") === "false"' in restore
+    foreign = queue.split("function ymForeignSidePanelOpen()", 1)[1].split("async function ymRestoreAfterQueue", 1)[0]
+    assert "ymPanelShown(el)" in foreign
+    assert 'id.indexOf("VIBE_")' in foreign
     assert "LYRIC" in queue
     assert "WORDS_CARD" not in body
     assert "PLAY_BUTTON" not in queue
