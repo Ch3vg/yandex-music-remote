@@ -25,6 +25,7 @@ web/node_modules/
 # Runtime logs & built launcher binary
 cdp/*.log
 YandexMusicRemote.exe
+app/*.apk
 
 # IDE & OS
 .vscode/

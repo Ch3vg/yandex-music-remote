@@ -1,16 +1,21 @@
 from __future__ import annotations
 
+import logging
+
 from ym_remote.cdp.adapter import CdpAdapter
-from ym_remote.cdp.scripts import queue_script, skip_queue_script
+from ym_remote.cdp.scripts import queue_restore_script, queue_script, skip_queue_script
 from ym_remote.cdp.session import CdpError
 from ym_remote.models.music import Album, Artist, Cover, Track
 from ym_remote.models.playback import NowMeta, QueueItem, QueueView
+
+logger = logging.getLogger(__name__)
+QUEUE_READ_TIMEOUT = 12.0
 
 
 class QueueCdpAdapter(CdpAdapter):
     async def read_queue(self) -> QueueView:
         async def work() -> QueueView:
-            raw = await self.evaluate(queue_script("read"), timeout=8)
+            raw = await self.evaluate(queue_script("read"), timeout=QUEUE_READ_TIMEOUT)
             return queue_from_raw(raw)
 
         return await self.session.run(work)
@@ -22,12 +27,19 @@ class QueueCdpAdapter(CdpAdapter):
             if not isinstance(raw, dict) or not raw.get("ok"):
                 return False, QueueView.empty()
             try:
-                viewed = await self.evaluate(queue_script("read"), timeout=8)
+                viewed = await self.evaluate(queue_script("read"), timeout=QUEUE_READ_TIMEOUT)
             except (CdpError, OSError, ConnectionError):
+                await self._restore_desktop()
                 return True, QueueView.empty()
             return True, queue_from_raw(viewed)
 
         return await self.session.run(work)
+
+    async def _restore_desktop(self) -> None:
+        try:
+            await self.evaluate(queue_restore_script(), timeout=QUEUE_READ_TIMEOUT)
+        except (CdpError, OSError, ConnectionError):
+            logger.debug("desktop queue restore failed", exc_info=True)
 
 
 def queue_from_raw(raw) -> QueueView:

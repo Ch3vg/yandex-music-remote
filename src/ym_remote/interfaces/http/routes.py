@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisco
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from ym_remote.interfaces.http.images import render_icon, render_qr
-from ym_remote.interfaces.http.pages import MANIFEST, OPEN_HTML, SERVICE_WORKER
+from ym_remote.interfaces.http.pages import MANIFEST, OPEN_HTML, SERVICE_WORKER, install_html
 from ym_remote.interfaces.ws.handler import parse_message
 from ym_remote.models.errors import RemoteError
 from ym_remote.schemas.catalog import (
@@ -82,11 +82,35 @@ async def network_info(request: Request):
     return request.app.state.network.info()
 
 
+def _apk_path(request: Request) -> Path:
+    return Path(request.app.state.settings.root) / "app" / "ym-remote.apk"
+
+
+@router.get("/install")
+async def install_page(request: Request):
+    agent = request.headers.get("user-agent", "")
+    if any(token in agent for token in ("iPhone", "iPad", "iPod")):
+        return HTMLResponse(OPEN_HTML)
+    return HTMLResponse(install_html(apk_available=_apk_path(request).is_file()))
+
+
+@router.get("/app/ym-remote.apk")
+async def android_apk(request: Request):
+    apk = _apk_path(request)
+    if not apk.is_file():
+        raise HTTPException(404, "APK не найден")
+    return FileResponse(
+        apk,
+        media_type="application/vnd.android.package-archive",
+        filename="ym-remote.apk",
+    )
+
+
 @router.get("/qr")
 async def qr(request: Request, ip: str | None = None):
     network = request.app.state.network
     host = network.qr_host(ip)
-    png = render_qr(f"http://{host}:{network.port}/")
+    png = render_qr(f"http://{host}:{network.port}/install")
     return Response(png, media_type="image/png")
 
 
