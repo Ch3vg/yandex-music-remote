@@ -4,12 +4,10 @@ import type { ArtistRef, CatalogTrack, PlayContext, PlayMode } from '../api/type
 import { connectWs, disconnectWs, send } from '../api/ws';
 import { Busy } from '../chrome/Busy';
 import { MiniPlayer } from '../chrome/MiniPlayer';
-import { TabBar } from '../chrome/TabBar';
 import { Toasts } from '../chrome/Toasts';
 import {
   type ArtistChipItem,
   resolveArtistChipClick,
-  resolveArtistsForPlayer,
   resolveArtistsForTrack,
   type ResolvedArtist,
 } from '../lib/artistResolver';
@@ -18,21 +16,21 @@ import { Album, type AlbumRouteRequest } from '../screens/Album';
 import { Artist, type ArtistRouteRequest } from '../screens/Artist';
 import { ArtistTracks, type ArtistTracksRouteRequest } from '../screens/ArtistTracks';
 import { Home } from '../screens/Home';
-import { More } from '../screens/More';
 import { Player } from '../screens/Player';
 import { Playlist, type PlaylistRequest } from '../screens/Playlist';
 import { Search } from '../screens/Search';
-import { Volume } from '../screens/Volume';
 import { ArtistPickerSheet, type ArtistPickerState } from '../sheets/ArtistPickerSheet';
 import { QrSheet } from '../sheets/QrSheet';
 import { QueueSheet } from '../sheets/QueueSheet';
 import { TrackActions } from '../sheets/TrackActions';
 import { getSnapshot, pushToast, usePlaybackSelector } from '../store/playback';
+import { getRole } from '../store/role';
 import type { ArtistTracksMode, PlayerPhase, RouteEntry } from './screen';
 
 type ActionsState = {
   track: CatalogTrack;
   context: PlayContext | null;
+  playback?: boolean;
 };
 
 function findLastRoute<K extends RouteEntry['screen']>(
@@ -172,22 +170,6 @@ export function App() {
     });
   }, []);
 
-  const selectTab = useCallback(
-    (entry: RouteEntry) => {
-      if (phaseRef.current === 'open') {
-        closePlayer();
-        return;
-      }
-      setQueueOpen(false);
-      setActionsState(null);
-      setPicker(null);
-      setQrOpen(false);
-      windowScrollMap.current.clear();
-      setNavStack([entry]);
-    },
-    [closePlayer],
-  );
-
   const navigateToArtist = useCallback(
     (artistId: number, initialName?: string) => {
       setActionsState(null);
@@ -289,26 +271,26 @@ export function App() {
     [openResolvedArtists],
   );
 
-  const handlePlayerArtistClick = useCallback(() => {
+  const openPlayerTrackMenu = useCallback(() => {
     const view = getSnapshot();
-    const token = ++resolveTokenRef.current;
-    void resolveArtistsForPlayer({
+    const current = view.queue?.current;
+    const trackId = Number(current?.track_id);
+    const albumRaw = Number(current?.album_id);
+    const track: CatalogTrack = {
+      id: Number.isFinite(trackId) && trackId > 0 ? trackId : 0,
+      album_id: Number.isFinite(albumRaw) && albumRaw > 0 ? albumRaw : null,
+      title: view.title === '—' ? '' : view.title,
+      artist: view.artist === '—' ? '' : view.artist,
       artists: view.artists,
-      artistHref: view.artistHref,
-      title: view.title,
-      artist: view.artist,
-    }).then((resolved) => {
-      if (token !== resolveTokenRef.current) return;
-      const subtitle = view.title === '—' ? '' : view.title;
-      const artistLine = view.artist === '—' ? '' : view.artist;
-      openResolvedArtists(resolved, subtitle, artistLine, () => {
-        send({ command: 'navigate', target: 'artist' });
-      });
-    });
-  }, [openResolvedArtists]);
+      cover_url: view.coverUrl,
+      cover_url_hq: view.coverHq,
+    };
+    setActionsState({ track, context: null, playback: true });
+  }, []);
 
   const playWithContext = useCallback((track: CatalogTrack, mode: PlayMode, context: PlayContext | null) => {
-    const command = buildPlayCommand(mode, track, context);
+    const effective = mode === 'now' && getRole() !== 'admin' ? 'next' : mode;
+    const command = buildPlayCommand(effective, track, context);
     if (!command) {
       pushToast('Не удалось выполнить действие с треком', 'error');
       setActionsState(null);
@@ -319,7 +301,7 @@ export function App() {
   }, []);
 
   const openActions = useCallback((track: CatalogTrack, context: PlayContext | null) => {
-    setActionsState({ track, context });
+    setActionsState({ track, context, playback: false });
   }, []);
 
   const handleActionSelect = useCallback(
@@ -350,7 +332,7 @@ export function App() {
   );
 
   useEffect(() => {
-    if (screen === 'search' || screen === 'more' || screen === 'volume') {
+    if (screen === 'search') {
       const saved = windowScrollMap.current.get(navStack.length - 1) ?? 0;
       window.scrollTo(0, saved);
     } else {
@@ -360,19 +342,10 @@ export function App() {
 
   useEffect(() => {
     const playerOpen = phase !== 'closed';
-    const hideChrome =
-      playerOpen
-      || screen === 'home'
-      || screen === 'playlist'
-      || screen === 'artist'
-      || screen === 'artistTracks'
-      || screen === 'album'
-      || (screen === 'search' && searchFromHome);
     document.body.classList.toggle('player-open', playerOpen);
     document.body.classList.toggle('player-slide-in', slideIn);
-    document.body.classList.toggle('chrome-hidden', hideChrome);
     document.body.classList.toggle('mini-absent', !hasTrack);
-  }, [phase, slideIn, screen, searchFromHome, hasTrack]);
+  }, [phase, slideIn, hasTrack]);
 
   useEffect(() => {
     connectWs();
@@ -448,19 +421,10 @@ export function App() {
           phase={phase}
           onClose={closePlayer}
           onQueue={() => setQueueOpen(true)}
-          onArtist={handlePlayerArtistClick}
+          onTrackMenu={openPlayerTrackMenu}
         />
-        <Volume active={screen === 'volume'} />
-        <More active={screen === 'more'} />
       </div>
       <MiniPlayer onOpen={openPlayer} />
-      <TabBar
-        screen={screen}
-        playerOpen={phase !== 'closed'}
-        onSearch={() => selectTab({ screen: 'search', fromHome: false })}
-        onVolume={() => selectTab({ screen: 'volume' })}
-        onMore={() => selectTab({ screen: 'more' })}
-      />
       <QrSheet open={qrOpen} onClose={() => setQrOpen(false)} />
       <QueueSheet
         open={queueOpen}
@@ -469,6 +433,7 @@ export function App() {
       />
       <TrackActions
         track={actionsState?.track ?? null}
+        playback={actionsState?.playback === true}
         onClose={() => setActionsState(null)}
         onAction={handleActionSelect}
         onSelectArtist={handleTrackArtistSelect}

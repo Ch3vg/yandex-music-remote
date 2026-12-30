@@ -69,9 +69,18 @@ export type ArtistFamiliarResponse = {
   tracks?: CatalogTrack[];
 };
 
+export type PromoCard = {
+  title: string;
+  subtitle?: string;
+  cover_url?: string | null;
+  background?: string | null;
+};
+
 export type SearchResponse = {
   artists: ArtistCard[];
   tracks: CatalogTrack[];
+  waves?: PromoCard[];
+  lumen?: PromoCard | null;
 };
 
 export type PlaylistCard = {
@@ -165,6 +174,9 @@ export type QueuePayload = {
 export type PlayMode = 'now' | 'next' | 'queue';
 
 export type ClientCommand =
+  | { command: 'hello'; token?: string }
+  | { command: 'unlock'; pin: string }
+  | { command: 'lock'; token?: string }
   | { command: 'play_pause' | 'next' | 'prev' | 'cycle_repeat' | 'show_queue' | 'refresh_queue' }
   | { command: 'set_volume'; value: number }
   | { command: 'seek'; position_sec: number }
@@ -173,6 +185,19 @@ export type ClientCommand =
   | { command: 'navigate'; target: 'artist' | 'album' }
   | { command: 'play_artist'; artist_id: number }
   | { command: 'play_album'; album_id: number }
+  | { command: 'start_wave'; source: 'personal'; card_title?: string; card_index?: number }
+  | { command: 'start_wave'; source: 'current' }
+  | { command: 'start_wave'; source: 'track'; track_id: number; album_id: number }
+  | { command: 'start_wave'; source: 'artist'; artist_id: number }
+  | { command: 'start_wave'; source: 'album'; album_id: number }
+  | {
+      command: 'start_wave';
+      source: 'playlist';
+      playlist_uuid: string;
+      playlist_kind?: number;
+      playlist_uid?: number;
+    }
+  | { command: 'start_wave'; source: 'lumen'; prompt: string }
   | {
       command: 'play_now' | 'play_next' | 'add_to_queue';
       track_id: number;
@@ -187,10 +212,4 @@ export type ClientCommand =
       artist_mode?: ArtistPlayMode;
       context_album_id?: number;
     }
-  | {
-      command: 'play_queue_track';
-      track_id: number;
-      album_id: number | null;
-      title: string;
-      artist: string;
-    };
+  | { command: 'skip_queue'; steps: number };

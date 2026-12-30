@@ -38,20 +38,22 @@ function QueueTrack({
   item,
   current,
   anchor,
+  steps,
   onPick,
   onMenu,
 }: {
   item: QueueItem;
   current: boolean;
   anchor: boolean;
-  onPick: (item: QueueItem) => void;
+  steps: number;
+  onPick?: (item: QueueItem, steps: number) => void;
   onMenu: (track: CatalogTrack) => void;
 }) {
   return (
     <li
       className={current ? 'queue-track current' : 'queue-track'}
       id={anchor ? 'queueScrollAnchor' : undefined}
-      onClick={item.track_id == null ? undefined : () => onPick(item)}
+      onClick={onPick && steps !== 0 && item.track_id != null ? () => onPick(item, steps) : undefined}
     >
       {item.cover ? <img src={item.cover} alt="" /> : null}
       <div className="queue-meta">
@@ -79,7 +81,7 @@ function QueueBody({
   onMenu,
 }: {
   queue: QueuePayload | null;
-  onPick: (item: QueueItem) => void;
+  onPick?: (item: QueueItem, steps: number) => void;
   onMenu: (track: CatalogTrack) => void;
 }) {
   if (!queue) return null;
@@ -102,6 +104,7 @@ function QueueBody({
               item={item}
               current={false}
               anchor={index === beforeAnchor}
+              steps={-(before.length - index)}
               onPick={onPick}
               onMenu={onMenu}
             />
@@ -111,7 +114,7 @@ function QueueBody({
       {current ? (
         <>
           <li className="queue-section-title">{nowTitle}</li>
-          <QueueTrack item={current} current anchor={currentAnchor} onPick={onPick} onMenu={onMenu} />
+          <QueueTrack item={current} current anchor={currentAnchor} steps={0} onMenu={onMenu} />
         </>
       ) : null}
       {after.length > 0 ? (
@@ -123,6 +126,7 @@ function QueueBody({
               item={item}
               current={false}
               anchor={false}
+              steps={index + 1}
               onPick={onPick}
               onMenu={onMenu}
             />
@@ -176,15 +180,9 @@ export function QueueSheet({
     if (didInitial.current) el.scrollTop = saved.current;
   }, [open, epoch, queue]);
 
-  const pick = (item: QueueItem) => {
-    if (item.track_id == null) return;
-    send({
-      command: 'play_queue_track',
-      track_id: item.track_id,
-      album_id: item.album_id,
-      title: item.title,
-      artist: item.artist,
-    });
+  const pick = (item: QueueItem, steps: number) => {
+    if (item.track_id == null || steps === 0) return;
+    send({ command: 'skip_queue', steps });
   };
 
   return (

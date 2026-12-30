@@ -9,10 +9,11 @@ import {
   beginTimelineDrag,
   cycleRepeat,
   endTimelineDrag,
+  bindVolumeSample,
   hasQueueNeighbor,
-  isVolumeEcho,
   playbackPositionSec,
   setVolumeLocal,
+  setVolumeLocked,
   toggleLike,
   togglePlaying,
   toggleShuffle,
@@ -20,6 +21,7 @@ import {
   useClock,
   usePlaybackSelector,
 } from '../store/playback';
+import { useRole } from '../store/role';
 import type { PlayerPhase } from '../app/screen';
 import { useRef } from 'react';
 import './Player.css';
@@ -48,11 +50,12 @@ type Props = {
   phase: PlayerPhase;
   onClose: () => void;
   onQueue: () => void;
-  onArtist: () => void;
+  onTrackMenu: () => void;
 };
 
-export function Player({ phase, onClose, onQueue, onArtist }: Props) {
+export function Player({ phase, onClose, onQueue, onTrackMenu }: Props) {
   const view = usePlaybackSelector((item) => item);
+  const admin = useRole() === 'admin';
   const clock = useClock();
   const bgRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -60,6 +63,59 @@ export function Player({ phase, onClose, onQueue, onArtist }: Props) {
   const swipeRef = useRef<SwipeHandle | null>(null);
   const [localPos, setLocalPos] = useState(0);
   const seeking = useRef(false);
+  const volumeDrag = useRef(false);
+  const volumeInFlight = useRef(false);
+  const volumePending = useRef<number | null>(null);
+  const volumeSent = useRef<number | null>(null);
+  const volumeTimer = useRef(0);
+  const flushVolume = useRef<() => void>(() => {});
+  const releaseVolume = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    const release = () => {
+      if (!volumeDrag.current && !volumeInFlight.current && volumePending.current == null) {
+        setVolumeLocked(false);
+      }
+    };
+    const finishFlight = () => {
+      window.clearTimeout(volumeTimer.current);
+      volumeInFlight.current = false;
+      flushVolume.current();
+      release();
+    };
+    releaseVolume.current = release;
+    flushVolume.current = () => {
+      if (volumeInFlight.current || volumePending.current == null) return;
+      const value = volumePending.current;
+      if (value === volumeSent.current) {
+        volumePending.current = null;
+        release();
+        return;
+      }
+      volumePending.current = null;
+      volumeSent.current = value;
+      volumeInFlight.current = true;
+      setVolumeLocked(true);
+      if (!send({ command: 'set_volume', value })) {
+        volumeInFlight.current = false;
+        volumeSent.current = null;
+        release();
+        return;
+      }
+      window.clearTimeout(volumeTimer.current);
+      volumeTimer.current = window.setTimeout(finishFlight, 1200);
+    };
+    bindVolumeSample((reported) => {
+      if (!volumeInFlight.current) return;
+      if (Math.round(reported) !== volumeSent.current) return;
+      finishFlight();
+    });
+    return () => {
+      bindVolumeSample(null);
+      window.clearTimeout(volumeTimer.current);
+      setVolumeLocked(false);
+    };
+  }, []);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -139,7 +195,7 @@ export function Player({ phase, onClose, onQueue, onArtist }: Props) {
             </svg>
           </button>
           <div className="player-nav-center">
-            <div className="player-nav-kicker">Сейчас играет</div>
+            <div className="player-nav-kicker">{view.contextLabel || 'Сейчас играет'}</div>
             <div className="player-nav-title" id="playerQueueName">{view.queueName || '—'}</div>
           </div>
           <button type="button" className="nav-btn" id="btnPlayerQueue" aria-label="Очередь" onClick={onQueue}>
@@ -160,7 +216,8 @@ export function Player({ phase, onClose, onQueue, onArtist }: Props) {
                 type="button"
                 className="player-track-row"
                 id="playerTrackRow"
-                onClick={onArtist}
+                aria-label="Меню трека"
+                onClick={onTrackMenu}
               >
                 <img className="track-thumb" id="npThumb" alt="" hidden={!view.coverUrl} src={view.coverUrl || undefined} width={44} height={44} />
                 <div className="track-thumb ph" id="npThumbPh" hidden={!!view.coverUrl}>♪</div>
@@ -219,12 +276,12 @@ export function Player({ phase, onClose, onQueue, onArtist }: Props) {
           </div>
         </div>
         <div className="transport-main">
-          <button type="button" className="btn-side" id="btnDislike" aria-label="Не нравится" onClick={() => send({ command: 'track_reaction', kind: 'dislike' })}>
+          {admin ? <button type="button" className="btn-side" id="btnDislike" aria-label="Не нравится" onClick={() => send({ command: 'track_reaction', kind: 'dislike' })}>
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
               <path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10z" />
               <path d="M17 2h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17" />
             </svg>
-          </button>
+          </button> : null}
           <button
             type="button"
             className={view.shuffle ? 'btn-mode active' : 'btn-mode'}
@@ -284,7 +341,7 @@ export function Player({ phase, onClose, onQueue, onArtist }: Props) {
               <path d="M21 13v2a4 4 0 0 1-4 4H3" />
             </svg>
           </button>
-          <button
+          {admin ? <button
             type="button"
             className={view.liked ? 'btn-side liked' : 'btn-side'}
             id="btnLike"
@@ -301,7 +358,7 @@ export function Player({ phase, onClose, onQueue, onArtist }: Props) {
             <svg className="heart-fill" width="26" height="26" viewBox="0 0 24 24" fill="currentColor" stroke="none">
               <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
             </svg>
-          </button>
+          </button> : null}
         </div>
         <div className="player-volume-dock">
           <VolumeIcon pct={view.volume} size={22} />
@@ -312,12 +369,26 @@ export function Player({ phase, onClose, onQueue, onArtist }: Props) {
             max={100}
             value={view.volume}
             aria-label="Громкость"
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              volumeDrag.current = true;
+              setVolumeLocked(true);
+            }}
+            onPointerUp={() => {
+              volumeDrag.current = false;
+              releaseVolume.current();
+            }}
+            onPointerCancel={() => {
+              volumeDrag.current = false;
+              releaseVolume.current();
+            }}
             onInput={(event) => {
-              if (isVolumeEcho()) return;
               const next = Math.round(Number(event.currentTarget.value));
               if (!Number.isFinite(next)) return;
+              setVolumeLocked(true);
               setVolumeLocal(next);
-              send({ command: 'set_volume', value: next });
+              volumePending.current = next;
+              flushVolume.current();
             }}
           />
         </div>
